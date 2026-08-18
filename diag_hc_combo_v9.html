@@ -1,0 +1,229 @@
+<title>diag HC 架构动图（combo_v9 实际结构）</title>
+<style>
+  :root{
+    --bg:#ffffff; --fg:#1f2430; --sub:#5a6472;
+    --yellow-f:#fdf1c9; --yellow-s:#d9ac35;
+    --green-f:#d2ecd2; --green-s:#4a9a4a;
+    --blue-f:#d2e2f7; --blue-s:#5a8fd0;
+    --orange-f:#fdead0; --orange-s:#e0942c;
+    --edge:#8b93a0; --edge-hot:#2f6df0;
+    --dot:#2f6df0; --dot-cb:#e88a1a;
+    --s1:#5a8fd0; --s2:#4a9a4a; --s3:#9a7ad0; --s4:#e0942c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  svg{display:block;width:100vw;height:100vh}
+  .lbl{font-size:26px;font-weight:600;fill:var(--fg);text-anchor:middle;dominant-baseline:middle}
+  .lbl.sm{font-size:23px}
+  .elbl{font-size:21px;fill:var(--sub)}
+  .plbl{font-size:30px;font-weight:700;fill:var(--edge-hot)}
+  .formula{font-size:24px;font-weight:600;fill:var(--orange-s);text-anchor:start;
+    font-family:"STIX Two Math","Cambria Math","Times New Roman",Georgia,serif}
+  .fnote{font-size:20px;fill:var(--sub);text-anchor:start;
+    font-family:"STIX Two Math","Cambria Math","Times New Roman",Georgia,serif}
+  .edge{fill:none;stroke:var(--edge);stroke-width:2.4}
+  .edge.dash{stroke-dasharray:7 6}
+  .stream{fill:none;stroke-width:3}
+  .frame{fill:none;stroke:#9aa2ad;stroke-width:2;stroke-dasharray:9 7}
+  .gate-c{fill:var(--orange-f);stroke:var(--orange-s);stroke-width:2}
+  .gate-t{font-size:17px;font-weight:700;fill:var(--orange-s);text-anchor:middle;dominant-baseline:middle}
+</style>
+
+<svg viewBox="20 30 1560 1190" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--edge)"/>
+    </marker>
+  </defs>
+
+  <!-- DecoderLayer 框 -->
+  <rect class="frame" x="120" y="255" width="1120" height="800" rx="14"/>
+  <text class="elbl" x="1225" y="292" text-anchor="end" font-weight="700" font-size="22">DecoderLayer × N</text>
+
+  <g id="edges"></g>
+  <g id="nodes"></g>
+  <g id="dots"></g>
+
+  <text id="phaseLabel" class="plbl" x="40" y="80"></text>
+</svg>
+
+<script>
+const NS="http://www.w3.org/2000/svg";
+const gEdges=document.getElementById("edges");
+const gNodes=document.getElementById("nodes");
+const gDots=document.getElementById("dots");
+const phaseLabel=document.getElementById("phaseLabel");
+
+function rect(x,y,w,h,label,kind,fc){
+  const g=document.createElementNS(NS,"g");
+  const r=document.createElementNS(NS,"rect");
+  r.setAttribute("x",x); r.setAttribute("y",y); r.setAttribute("width",w);
+  r.setAttribute("height",h); r.setAttribute("rx",10); r.setAttribute("stroke-width",2);
+  r.setAttribute("fill",`var(--${kind}-f)`); r.setAttribute("stroke",`var(--${kind}-s)`);
+  g.appendChild(r);
+  const t=document.createElementNS(NS,"text");
+  t.setAttribute("class","lbl "+(fc||"")); t.setAttribute("x",x+w/2); t.setAttribute("y",y+h/2);
+  t.textContent=label; g.appendChild(t);
+  gNodes.appendChild(g);
+}
+
+// ---- 数学公式渲染（tspan 上下标）----
+// parts: {t:文本, sub:下标, sup:上标, it:斜体}
+function mtext(x,y,cls,size,parts){
+  const t=document.createElementNS(NS,"text");
+  t.setAttribute("class",cls); t.setAttribute("x",x); t.setAttribute("y",y);
+  if(size) t.setAttribute("font-size",size);
+  let cur=0;
+  parts.forEach(p=>{
+    const ts=document.createElementNS(NS,"tspan");
+    const base=size||24;
+    const target=p.sub?base*0.22:(p.sup?-base*0.38:0);
+    ts.setAttribute("dy",target-cur); cur=target;
+    if(p.sub||p.sup) ts.setAttribute("font-size",base*0.66);
+    if(p.it) ts.setAttribute("font-style","italic");
+    ts.textContent=p.t;
+    t.appendChild(ts);
+  });
+  gNodes.appendChild(t);
+  return t;
+}
+const I=(t)=>({t,it:1}), S=(t)=>({t,sub:1,it:1}), P=(t)=>({t,sup:1}), T=(t)=>({t});
+
+// ---- 公式面板 ----
+const FX=1265;
+mtext(FX,585,"formula",24,[I("z"),T(" = RMSNorm(flatten("),I("Y"),T("))")]);
+mtext(FX,630,"formula",24,[I("H"),S("pre"),T(" = σ("),I("α"),T("·"),I("z"),I("W"),P("⊤"),T(" + "),I("b"),T(")")]);
+mtext(FX,675,"formula",24,[I("H"),S("post"),T(" = 2σ("),I("α"),T("·"),I("z"),I("W"),P("⊤"),T(" + "),I("b"),T(")")]);
+mtext(FX,720,"formula",24,[I("H"),S("res"),T(" = σ("),I("α"),T("·"),I("z"),I("W"),P("⊤"),T(" + "),I("b"),T(")")]);
+mtext(FX,758,"fnote",19,[T("（各门独立 "),I("W"),T(", "),I("b"),T(", "),I("α"),T("；均为 per-stream 标量，diag）")]);
+mtext(FX,805,"fnote",20,[T("读出: "),I("x"),S("in"),T(" = Σ"),S("i"),T(" "),I("H"),S("pre"),P("(i)"),T("·"),I("Y"),P("(i)")]);
+mtext(FX,845,"fnote",20,[T("写回: "),I("Y"),T(" ← "),I("H"),S("res"),T("⊙"),I("Y"),T(" + "),I("H"),S("post"),T("⊙"),I("x"),S("out")]);
+mtext(FX,885,"fnote",20,[T("init: "),I("b"),S("res"),T("=6, σ(6)≈0.998 → 起步≈标准残差")]);
+mtext(FX,925,"fnote",20,[T("无 "),I("n"),T("×"),I("n"),T(" 满秩跨流混合，开销极小")]);
+
+
+const SX=[200,280,360,440];                    // 4 条流 x
+const SCOL=["var(--s1)","var(--s2)","var(--s3)","var(--s4)"];
+const S_BOT=1010, S_TOP=300;                   // 流 y 范围
+// 4 个 sublayer（自下而上），每个配一个独立 HC
+const BLK=[
+  {id:"ca", label:"Cross Attn", yc:940},
+  {id:"cf", label:"Cross FFN",  yc:770},
+  {id:"sa", label:"Self Attn",  yc:600},
+  {id:"ff", label:"FFN",        yc:430},
+];
+const BX=740, BW=440, BH=86;
+BLK.forEach(b=>rect(BX,b.yc-BH/2,BW,BH,b.label,"green"));
+
+rect(240,1140,240,58,"input x [B,L,D]","yellow","sm");
+rect(1300,905,140,60,"memory","blue","sm");
+rect(200,140,320,60,"HC Collapse (加权和)","blue","sm");
+rect(620,140,250,60,"output [B,L,D]","yellow","sm");
+
+// expand 标注
+(()=>{
+  const t=document.createElementNS(NS,"text");
+  t.setAttribute("class","elbl"); t.setAttribute("x",560); t.setAttribute("y",1110);
+  t.textContent="expand ×4 (复制)";
+  gNodes.appendChild(t);
+})();
+
+function L(pts){return "M"+pts.map(p=>p.x+","+p.y).join(" L ");}
+
+// ---- edges ----
+const EDGES=[];   // [id, d, cls, color]
+// input → 4 流扇出
+SX.forEach((x,i)=>{
+  EDGES.push([`fan${i}`,`M360,1140 C 360,1100 ${x},1095 ${x},${S_BOT+2}`,"",null]);
+});
+// 4 条并行流（贯穿整个 DecoderLayer，恒显）
+SX.forEach((x,i)=>{
+  EDGES.push([`s${i}`,L([{x,y:S_BOT},{x,y:S_TOP}]),"stream",SCOL[i]]);
+});
+// 每个 sublayer：H_pre 读出（流→块）+ H_post/H_res 写回（块→流）
+BLK.forEach(b=>{
+  const yr=b.yc+22, yw=b.yc-22;
+  EDGES.push([`read_${b.id}`, L([{x:SX[3]+12,y:yr},{x:BX,y:yr}]),"dash",null]);
+  EDGES.push([`write_${b.id}`,L([{x:BX,y:yw},{x:SX[3]+12,y:yw}]),"dash",null]);
+});
+// memory → Cross Attn
+EDGES.push(["e_mem",`M1298,935 L1185,935`,"dash",null]);
+// 流顶部 → Collapse → output
+SX.forEach((x,i)=>{
+  EDGES.push([`top${i}`,`M${x},${S_TOP} C ${x},250 ${290+i*35},245 ${290+i*35},204`,"",null]);
+});
+EDGES.push(["e_out",`M520,170 L614,170`,"",null]);
+
+const E={};
+EDGES.forEach(([id,d,cls,color])=>{
+  const p=document.createElementNS(NS,"path");
+  p.setAttribute("class","edge "+(cls||"")); p.setAttribute("d",d);
+  if(color) p.style.stroke=color;
+  if(cls!=="stream") p.setAttribute("marker-end","url(#arrow)");
+  gEdges.appendChild(p);
+  E[id]={el:p,len:p.getTotalLength(),gate:id.startsWith("write")};
+});
+
+// σ 门：每条写回线中点
+BLK.forEach(b=>{
+  const yw=b.yc-22, xm=(SX[3]+12+BX)/2;
+  const c=document.createElementNS(NS,"circle");
+  c.setAttribute("class","gate-c"); c.setAttribute("cx",xm); c.setAttribute("cy",yw); c.setAttribute("r",16);
+  gNodes.appendChild(c);
+  const t=document.createElementNS(NS,"text");
+  t.setAttribute("class","gate-t"); t.setAttribute("x",xm); t.setAttribute("y",yw+1); t.textContent="σ";
+  gNodes.appendChild(t);
+});
+
+// 读出/写回标注（只标最下面一组，渲染上下标）
+mtext(470,940+22+38,"elbl",21,[I("H"),S("pre"),T(" 读出")]);
+mtext(470,940-22-30,"elbl",21,[I("H"),S("res"),T("⊙"),I("Y"),T(" + "),I("H"),S("post"),T("⊙"),I("x"),S("out"),T(" 写回")]);
+
+// ---- phases ----
+const streams=["s0","s1","s2","s3"];
+const PHASES=[
+  {label:"① expand：input 复制为 4 条并行残差流",
+   edges:["fan0","fan1","fan2","fan3",...streams]},
+  {label:"② hc_cross_attn：H_pre 读出聚合 → Cross Attn → diag 写回",
+   edges:["read_ca","e_mem","write_ca",...streams]},
+  {label:"③ hc_cross_ffn：读出 → Cross FFN → diag 写回",
+   edges:["read_cf","write_cf",...streams]},
+  {label:"④ hc_self_attn：读出 → Self Attn → diag 写回",
+   edges:["read_sa","write_sa",...streams]},
+  {label:"⑤ hc_ffn：读出 → FFN → diag 写回（×N 层重复）",
+   edges:["read_ff","write_ff",...streams]},
+  {label:"⑥ HC Collapse：学习加权和 4→1，输出",
+   edges:[...streams,"top0","top1","top2","top3","e_out"]},
+];
+
+let dots=[];
+function applyPhase(i){
+  const ph=PHASES[i];
+  phaseLabel.textContent=ph.label;
+  gDots.innerHTML=""; dots=[];
+  ph.edges.forEach(id=>{
+    const e=E[id]; const n=e.len>420?3:2;
+    for(let k=0;k<n;k++){
+      const dc=document.createElementNS(NS,"circle");
+      dc.setAttribute("r",5.5);
+      dc.setAttribute("fill", e.gate?"var(--dot-cb)":"var(--dot)");
+      gDots.appendChild(dc); dots.push({el:dc,edge:e,phase:k/n});
+    }});
+}
+
+let t0=null;
+function frame(ts){
+  if(t0===null)t0=ts; const dt=(ts-t0)/1000;
+  dots.forEach(d=>{let u=(dt*0.4+d.phase)%1;
+    const pt=d.edge.el.getPointAtLength(u*d.edge.len);
+    d.el.setAttribute("cx",pt.x); d.el.setAttribute("cy",pt.y);
+    d.el.style.opacity=(u<0.06||u>0.94)?0.15:0.95;});
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+let cur=0;
+applyPhase(0);
+setInterval(()=>{ cur=(cur+1)%PHASES.length; applyPhase(cur); },2400);
+</script>
